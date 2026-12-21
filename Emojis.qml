@@ -22,6 +22,15 @@ Item {
   property bool emojisLoaded: false
   property var filteredEmojis: []
 
+  // Recently picked emojis, newest first. Shown above the full list while the
+  // search is empty; the last row is padded with spacers so "all" starts on a
+  // fresh row.
+  property string recentPath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/emoji-recents.json"
+  property var recents: []
+  property int recentLimit: 48
+  property int recentRows: 3
+  property bool showingRecents: false
+
   // Shares the [menu] surface tokens — themes that style the menu also
   // style emojis. Selected-cell colors composed in the
   // singleton so consumers drop them straight into Rectangle bindings.
@@ -43,6 +52,9 @@ Item {
   property int cellWidth: Math.max(Style.space(44), Style.font.display + Style.spacing.md)
   property int cellHeight: Math.max(Style.space(44), Style.font.display + Style.spacing.md)
   property int columns: Math.max(1, Math.floor((cardWidth - contentMargin * 2) / cellWidth))
+  // The overlay window has no size until it is shown, so the first rebuild
+  // on open sees one column; lay the recents rows out again once it does.
+  onColumnsChanged: if (root.opened) root.rebuildDisplay()
 
   function open(payloadJson) {
     root.opened = true
@@ -74,9 +86,41 @@ Item {
     if (root.opened) root.rebuildDisplay()
   }
 
+  function loadRecents(raw) {
+    var data = []
+    try { data = JSON.parse(String(raw || "[]")) } catch (e) {}
+    root.recents = Array.isArray(data) ? data.filter(function(x) { return typeof x === "string" && x }) : []
+    if (root.opened) root.rebuildDisplay()
+  }
+
+  function rememberRecent(emoji) {
+    var next = [emoji].concat(root.recents.filter(function(x) { return x !== emoji }))
+    root.recents = next.slice(0, root.recentLimit)
+    recentFile.setText(JSON.stringify(root.recents) + "\n")
+  }
+
+  function isSpacer(index) {
+    var item = root.filteredEmojis[index]
+    return !item || !!item.spacer
+  }
+
+  // Move off a spacer cell, stepping in `step` direction (wrapping).
+  function selectable(index, step) {
+    var count = root.filteredEmojis.length
+    for (var i = 0; i < count && isSpacer(index); i++)
+      index = (index + step + count) % count
+    return index
+  }
+
   function rebuildDisplay() {
     pointerGate.reset()
     var out = EmojiSearch.filterEmojis(root.emojis, root.filterText, 1000)
+    root.showingRecents = !root.filterText && root.recents.length > 0
+    if (root.showingRecents) {
+      var shown = root.recents.slice(0, root.columns * root.recentRows).map(function(e) { return { e: e, recent: true } })
+      while (shown.length % root.columns !== 0) shown.push({ e: "", spacer: true })
+      out = shown.concat(out)
+    }
     root.filteredEmojis = out
 
     if (out.length === 0) selectedIndex = 0
@@ -99,6 +143,7 @@ Item {
     } else {
       selectedIndex = (selectedIndex + delta + count) % count
     }
+    selectedIndex = selectable(selectedIndex, delta < 0 ? -1 : 1)
     resultGrid.positionViewAtIndex(selectedIndex, GridView.Contain)
   }
 
@@ -115,7 +160,7 @@ Item {
     var newIndex = selectedIndex + delta * columns
     if (newIndex < 0) newIndex = 0
     if (newIndex >= count) newIndex = count - 1
-    selectedIndex = newIndex
+    selectedIndex = selectable(newIndex, -1)
     resultGrid.positionViewAtIndex(selectedIndex, GridView.Contain)
   }
 
@@ -133,7 +178,7 @@ Item {
     var newIndex = selectedIndex + delta * columns * visibleRows
     if (newIndex < 0) newIndex = 0
     if (newIndex >= count) newIndex = count - 1
-    selectedIndex = newIndex
+    selectedIndex = selectable(newIndex, -1)
     resultGrid.positionViewAtIndex(selectedIndex, GridView.Contain)
   }
 
@@ -145,12 +190,13 @@ Item {
   }
 
   function activateIndex(index) {
-    if (index < 0 || index >= root.filteredEmojis.length) return
+    if (index < 0 || index >= root.filteredEmojis.length || isSpacer(index)) return
     root.applySelected(root.filteredEmojis[index].e)
   }
 
   function applySelected(emoji) {
     if (!emoji) return
+    root.rememberRecent(emoji)
     root.dismiss()
     Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/emoji-insert-universal", emoji])
   }
@@ -158,6 +204,17 @@ Item {
   PointerMoveGate {
     id: pointerGate
     referenceItem: card
+  }
+
+  FileView {
+    id: recentFile
+    path: root.recentPath
+    atomicWrites: true
+    printErrors: false
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: root.loadRecents(text())
+    onLoadFailed: root.loadRecents("[]")
   }
 
   FileView {
@@ -276,6 +333,18 @@ Item {
             cellHeight: root.cellHeight
             boundsBehavior: Flickable.StopAtBounds
 
+            header: Text {
+              visible: root.showingRecents
+              height: visible ? implicitHeight + Style.spacing.sm : 0
+              width: resultGrid.width
+              textFormat: Text.PlainText
+              text: "Recent"
+              color: root.foreground
+              opacity: 0.58
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.body
+            }
+
             WheelHandler {
               acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
               target: null
@@ -293,7 +362,8 @@ Item {
               required property int index
               required property var modelData
 
-              readonly property bool hasCursor: root.cursorActive && index === root.selectedIndex
+              readonly property bool spacer: !!modelData.spacer
+              readonly property bool hasCursor: !spacer && root.cursorActive && index === root.selectedIndex
 
               width: root.cellWidth
               height: root.cellHeight
@@ -315,6 +385,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+                enabled: !parent.spacer
                 onPositionChanged: function(mouse) {
                   if (!pointerGate.moved(mouseArea, mouse)) return
                   root.cursorActive = true
