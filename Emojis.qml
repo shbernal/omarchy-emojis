@@ -27,8 +27,9 @@ Item {
   // fresh row.
   property string recentPath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy/emoji-recents.json"
   property var recents: []
-  property int recentLimit: 48
-  property int recentRows: 3
+  property var preferences: ({})
+  readonly property int recentLimit: countSetting(preferences.recentLimit, 48)
+  readonly property int recentRows: countSetting(preferences.recentRows, 3)
   property bool showingRecents: false
 
   // Shares the [menu] surface tokens — themes that style the menu also
@@ -86,6 +87,17 @@ Item {
     if (root.opened) root.rebuildDisplay()
   }
 
+  function countSetting(value, fallback) {
+    return Number.isInteger(value) && value >= 0 && value <= 2147483647 ? value : fallback
+  }
+
+  function loadPreferences(raw) {
+    var data
+    try { data = JSON.parse(raw) } catch (e) {}
+    root.preferences = data && typeof data === "object" ? data : {}
+    if (root.opened) root.rebuildDisplay()
+  }
+
   function loadRecents(raw) {
     var data = []
     try { data = JSON.parse(String(raw || "[]")) } catch (e) {}
@@ -115,9 +127,10 @@ Item {
   function rebuildDisplay() {
     pointerGate.reset()
     var out = EmojiSearch.filterEmojis(root.emojis, root.filterText, 1000)
-    root.showingRecents = !root.filterText && root.recents.length > 0
+    var visibleLimit = Math.min(root.recentLimit, root.columns * root.recentRows)
+    root.showingRecents = !root.filterText && visibleLimit > 0 && root.recents.length > 0
     if (root.showingRecents) {
-      var shown = root.recents.slice(0, root.columns * root.recentRows).map(function(e) { return { e: e, recent: true } })
+      var shown = root.recents.slice(0, visibleLimit).map(function(e) { return { e: e, recent: true } })
       while (shown.length % root.columns !== 0) shown.push({ e: "", spacer: true })
       shown[shown.length - root.columns].divider = true
       out = shown.concat(out)
@@ -205,6 +218,15 @@ Item {
   PointerMoveGate {
     id: pointerGate
     referenceItem: card
+  }
+
+  FileView {
+    path: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config") + "/omarchy/emoji-picker.json"
+    printErrors: false
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: root.loadPreferences(text())
+    onLoadFailed: root.loadPreferences("{}")
   }
 
   FileView {
@@ -336,7 +358,9 @@ Item {
 
             header: Text {
               visible: root.showingRecents
-              height: visible ? implicitHeight + Style.spacing.sm : 0
+              id: recentHeader
+              FontMetrics { id: headerMetrics; font: recentHeader.font }
+              height: root.showingRecents ? Math.ceil(headerMetrics.height) + Style.spacing.sm : 0
               width: resultGrid.width
               textFormat: Text.PlainText
               text: "Recent"
