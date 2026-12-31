@@ -226,7 +226,7 @@ Item {
     if (!emoji) return
     root.rememberRecent(emoji)
     root.dismiss()
-    Quickshell.execDetached([Quickshell.env("HOME") + "/.local/bin/emoji-insert-universal", emoji])
+    Quickshell.execDetached(["bash", decodeURIComponent(Qt.resolvedUrl("scripts/insert.sh").toString().replace(/^file:\/\//, "")), emoji])
   }
 
   PointerMoveGate {

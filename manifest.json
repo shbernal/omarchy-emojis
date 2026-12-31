@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "shb.emojis",
-  "name": "My Emojis",
+  "name": "Emojis+",
   "version": "1.0.0",
-  "author": "Omarchy",
-  "description": "Search, copy, and type emojis",
+  "author": "shbernal",
+  "description": "Search emojis offline in English and Spanish and reuse recent picks",
   "kinds": [
     "overlay"
   ],
