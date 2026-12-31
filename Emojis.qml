@@ -30,6 +30,8 @@ Item {
   property var preferences: ({})
   readonly property int recentLimit: countSetting(preferences.recentLimit, 48)
   readonly property int recentRows: countSetting(preferences.recentRows, 3)
+  readonly property string emojiFontFamily: preferences.useAppleEmojis === true
+    && Qt.fontFamilies().includes("Apple Color Emoji") ? "Apple Color Emoji" : fontFamily
   property bool showingRecents: false
 
   // Shares the [menu] surface tokens — themes that style the menu also
@@ -407,7 +409,7 @@ Item {
               Text {
                 textFormat: Text.PlainText
                 text: parent.modelData.e
-                font.family: root.fontFamily
+                font.family: root.emojiFontFamily
                 font.pixelSize: Style.font.display
                 anchors.centerIn: parent
                 horizontalAlignment: Text.AlignHCenter
