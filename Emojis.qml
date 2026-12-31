@@ -10,7 +10,6 @@ import "EmojiSearch.js" as EmojiSearch
 Item {
   id: root
 
-  property string omarchyPath: Quickshell.env("OMARCHY_PATH")
   property var shell: null
   property var manifest: null
 
@@ -139,7 +138,7 @@ Item {
 
   function rebuildDisplay() {
     pointerGate.reset()
-    var out = EmojiSearch.filterEmojis(root.emojis, root.filterText, 1000)
+    var out = EmojiSearch.filterEmojis(root.emojis, root.filterText, root.emojis.length, root.recents.slice(0, root.recentLimit))
     var visibleLimit = Math.min(root.recentLimit, root.columns * root.recentRows)
     root.showingRecents = !root.filterText && visibleLimit > 0 && root.recents.length > 0
     if (root.showingRecents) {
@@ -254,7 +253,7 @@ Item {
   }
 
   FileView {
-    path: root.omarchyPath + "/shell/plugins/emojis/emojis.json"
+    path: Qt.resolvedUrl("emojis.json").toString()
     onLoaded: root.loadEmojis(text())
   }
   OverlayWindow {
