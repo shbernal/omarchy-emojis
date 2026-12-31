@@ -119,6 +119,7 @@ Item {
     if (root.showingRecents) {
       var shown = root.recents.slice(0, root.columns * root.recentRows).map(function(e) { return { e: e, recent: true } })
       while (shown.length % root.columns !== 0) shown.push({ e: "", spacer: true })
+      shown[shown.length - root.columns].divider = true
       out = shown.concat(out)
     }
     root.filteredEmojis = out
@@ -369,6 +370,15 @@ Item {
               height: root.cellHeight
               radius: root.cornerRadius
               color: hasCursor ? root.selectedBackground : "transparent"
+
+              Rectangle {
+                visible: !!parent.modelData.divider
+                anchors.bottom: parent.bottom
+                width: resultGrid.width
+                height: Math.max(1, Style.space(1))
+                color: root.foreground
+                opacity: 0.45
+              }
 
               Text {
                 textFormat: Text.PlainText
