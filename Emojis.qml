@@ -31,6 +31,9 @@ Item {
   readonly property int recentRows: countSetting(preferences.recentRows, 3)
   readonly property real touchpadScrollFactor: positiveSetting(preferences.touchpadScrollFactor, Style.touchpadScrollFactor)
   readonly property real wheelScrollRows: positiveSetting(preferences.wheelScrollRows, 3)
+  readonly property int emojiSize: Number.isInteger(preferences.emojiSize)
+    && preferences.emojiSize >= 12 && preferences.emojiSize <= 96
+    ? Style.space(preferences.emojiSize) : Style.font.display
   readonly property string emojiFontFamily: preferences.useAppleEmojis === true
     && Qt.fontFamilies().includes("Apple Color Emoji") ? "Apple Color Emoji" : fontFamily
   property bool showingRecents: false
@@ -53,9 +56,8 @@ Item {
   property int cardWidth: Math.min(Style.space(400), panel.width - Style.gapsOut * 2)
   property int cardHeight: Math.min(Style.space(500), panel.height - Style.gapsOut * 2)
 
-  property int cellWidth: Math.max(Style.space(44), Style.font.display + Style.spacing.md)
-  property int cellHeight: Math.max(Style.space(44), Style.font.display + Style.spacing.md)
-  property int columns: Math.max(1, Math.floor((cardWidth - contentMargin * 2) / cellWidth))
+  readonly property int cellSize: emojiSize + Math.max(Style.spacing.md, Style.space(44) - Style.font.display)
+  property int columns: Math.max(1, Math.floor((cardWidth - contentMargin * 2) / cellSize))
   // The overlay window has no size until it is shown, so the first rebuild
   // on open sees one column; lay the recents rows out again once it does.
   onColumnsChanged: if (root.opened) root.rebuildDisplay()
@@ -100,7 +102,7 @@ Item {
 
   function scrollDelta(event) {
     return event.pixelDelta.y * root.touchpadScrollFactor
-      || event.angleDelta.y / 120 * root.cellHeight * root.wheelScrollRows
+      || event.angleDelta.y / 120 * root.cellSize * root.wheelScrollRows
   }
 
   function loadPreferences(raw) {
@@ -200,7 +202,7 @@ Item {
       resultGrid.positionViewAtIndex(selectedIndex, GridView.Contain)
       return
     }
-    var visibleRows = Math.max(1, Math.floor(resultGrid.height / cellHeight))
+    var visibleRows = Math.max(1, Math.floor(resultGrid.height / cellSize))
     var newIndex = selectedIndex + delta * columns * visibleRows
     if (newIndex < 0) newIndex = 0
     if (newIndex >= count) newIndex = count - 1
@@ -364,8 +366,8 @@ Item {
             anchors.fill: parent
             model: root.filteredEmojis
             clip: true
-            cellWidth: root.cellWidth
-            cellHeight: root.cellHeight
+            cellWidth: root.cellSize
+            cellHeight: root.cellSize
             boundsBehavior: Flickable.StopAtBounds
 
             header: Text {
@@ -402,8 +404,8 @@ Item {
               readonly property bool spacer: !!modelData.spacer
               readonly property bool hasCursor: !spacer && root.cursorActive && index === root.selectedIndex
 
-              width: root.cellWidth
-              height: root.cellHeight
+              width: root.cellSize
+              height: root.cellSize
               radius: root.cornerRadius
               color: hasCursor ? root.selectedBackground : "transparent"
 
@@ -420,7 +422,7 @@ Item {
                 textFormat: Text.PlainText
                 text: parent.modelData.e
                 font.family: root.emojiFontFamily
-                font.pixelSize: Style.font.display
+                font.pixelSize: root.emojiSize
                 anchors.centerIn: parent
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
