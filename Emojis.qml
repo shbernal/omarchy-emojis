@@ -30,6 +30,8 @@ Item {
   property var preferences: ({})
   readonly property int recentLimit: countSetting(preferences.recentLimit, 48)
   readonly property int recentRows: countSetting(preferences.recentRows, 3)
+  readonly property real touchpadScrollFactor: positiveSetting(preferences.touchpadScrollFactor, Style.touchpadScrollFactor)
+  readonly property real wheelScrollRows: positiveSetting(preferences.wheelScrollRows, 3)
   readonly property string emojiFontFamily: preferences.useAppleEmojis === true
     && Qt.fontFamilies().includes("Apple Color Emoji") ? "Apple Color Emoji" : fontFamily
   property bool showingRecents: false
@@ -91,6 +93,15 @@ Item {
 
   function countSetting(value, fallback) {
     return Number.isInteger(value) && value >= 0 && value <= 2147483647 ? value : fallback
+  }
+
+  function positiveSetting(value, fallback) {
+    return Number.isFinite(value) && value > 0 ? value : fallback
+  }
+
+  function scrollDelta(event) {
+    return event.pixelDelta.y * root.touchpadScrollFactor
+      || event.angleDelta.y / 120 * root.cellHeight * root.wheelScrollRows
   }
 
   function loadPreferences(raw) {
@@ -376,7 +387,7 @@ Item {
               acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
               target: null
               onWheel: function(event) {
-                var delta = event.pixelDelta.y * Style.touchpadScrollFactor || event.angleDelta.y / 120 * root.cellHeight * 3
+                var delta = root.scrollDelta(event)
                 if (delta === 0) return
                 pointerGate.reset()
                 var bottom = resultGrid.originY + Math.max(0, resultGrid.contentHeight - resultGrid.height)
